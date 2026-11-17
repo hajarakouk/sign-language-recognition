@@ -1,22 +1,31 @@
 # ASL Mini Project
 
-## Step 1: The goal
+## 1. Project goal
 
-This school project will recognize a few American Sign Language signs from short videos.
+The final app will turn a short ASL sign into spoken audio.
 
-Everything runs on the computer. The project does not use a paid API, an LLM, or RAG.
+The user will:
 
-## Step 2: The tools
+1. Open the laptop camera.
+2. Click **Record** and perform one sign.
+3. Click **Stop**.
+4. Wait while the app recognizes the sign as a word.
+5. Hear that word through the laptop speakers.
 
-We use Python and three main libraries:
+The project runs locally on the computer. It does not need a paid API, an LLM, or RAG.
 
-- **OpenCV** opens each video and reads its frames in order.
-- **MediaPipe** finds the hands and 21 landmark points on each hand.
-- **NumPy** saves the landmark sequences as `.npy` files.
+## 2. Required tools
 
-MediaPipe runs locally with the included `hand_landmarker.task` model. It is not a web API.
+The project uses Python and these libraries:
 
-## Step 3: Install the tools
+- **OpenCV** opens videos, reads their frames, and accesses the camera.
+- **MediaPipe** finds 21 landmark points on each hand in every frame.
+- **NumPy** stores the hand movements in `.npy` files.
+- **pyttsx3** turns the recognized word into speech through the laptop speakers. It works offline and does not need an API key.
+
+MediaPipe uses the included `hand_landmarker.task` model locally. It is not a web API.
+
+## 3. Install the tools
 
 Open a terminal inside this project folder. Run these commands one at a time:
 
@@ -26,9 +35,9 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-## Step 4: Prepare the videos
+## 4. Build the video dataset — complete
 
-We collected 32 short videos for eight signs:
+We collected 32 short videos for eight ASL signs:
 
 - Hello
 - Morning
@@ -39,77 +48,107 @@ We collected 32 short videos for eight signs:
 - Yes
 - No
 
-Each sign has its own folder. Each folder contains four example videos.
+Each sign has its own folder, and each folder contains four example videos.
 
-## Step 5: Extract the hand landmarks
+## 5. Extract hand landmarks — complete
 
-Run this command:
+The existing script is:
+
+```text
+build_landmarks.py
+```
+
+Run it with:
 
 ```bash
 python build_landmarks.py
 ```
 
-The script does this for every video:
+This script:
 
-1. Open the video with OpenCV.
-2. Read the video frame by frame.
-3. Send each frame to MediaPipe.
-4. Find the wrist, fingers, and hand joints.
-5. Save the x, y, and z position of every landmark in the correct frame order.
+1. Opens every video with OpenCV.
+2. Reads the video frame by frame.
+3. Sends each frame to MediaPipe.
+4. Collects the x, y, and z coordinates of the hand landmarks in the correct order.
+5. Saves one landmark sequence as a `.npy` file for each video.
 
-## Step 6: Save the NumPy dataset
+The 32 videos were processed successfully. Their NumPy files are stored in the matching folders inside `processed/`.
 
-The script saves one `.npy` file for every video. The files are placed inside:
+## 6. Normalize the landmarks — next step
+
+We need to write a normalization script.
+
+The same sign can appear in different places or sizes. A hand near the camera looks larger than a hand far from the camera. This should not change the recognized word.
+
+The script will:
+
+1. Load every saved `.npy` landmark sequence.
+2. Move the landmarks so the wrist becomes the common starting point.
+3. Scale the hand to a similar size.
+4. Save the normalized sequences.
+5. Apply exactly the same calculation to every new camera recording.
+
+This makes the program compare the hand shape and movement instead of its screen position or camera distance.
+
+## 7. Recognize a word with DTW — not built yet
+
+We need to write a recognition script that uses **Dynamic Time Warping (DTW)**.
+
+Two people can perform the same sign at different speeds, so their videos may contain different numbers of frames. DTW lines up the similar parts of both movements before comparing them.
+
+The script will:
+
+1. Receive the normalized landmarks from a new recording.
+2. Compare them with every normalized example in the dataset.
+3. Calculate a DTW distance score for every comparison.
+4. Select the word with the lowest acceptable score.
+5. Return `unknown` if every score is too high.
+
+A lower DTW score means the two movements are more similar.
+
+## 8. Record a sign with the camera — not built yet
+
+We need to write the camera app.
+
+The app will:
+
+1. Show the laptop camera.
+2. Start recording when the user clicks **Record**.
+3. Stop recording when the user clicks **Stop**.
+4. Use OpenCV and MediaPipe to convert the recording into landmarks.
+5. Normalize those landmarks with the same normalization code used for the dataset.
+6. Send the result to the DTW recognition script.
+7. Display the recognized word.
+
+## 9. Turn the word into audio — not built yet
+
+We need to add a small text-to-speech step with `pyttsx3`.
+
+The code will:
+
+1. Receive the recognized word from the DTW script.
+2. Send the word to `pyttsx3`.
+3. Speak the word through the laptop speakers.
+
+This step is free, works locally, and does not require ElevenLabs or another online provider.
+
+## 10. Full app flow
 
 ```text
-processed/hello/
-processed/morning/
-processed/night/
-processed/bye/
-processed/fine/
-processed/thank_you/
-processed/yes/
-processed/no/
+Camera recording
+    -> MediaPipe landmarks
+    -> normalization
+    -> DTW comparison
+    -> recognized word
+    -> pyttsx3 audio
 ```
-
-All 32 videos were processed successfully. These NumPy files are now the reference movements for the project.
-
-## Step 7: Normalize the landmarks
-
-Normalization is the next step.
-
-The same hand can look large near the camera and small far from the camera. It can also appear in a different part of the screen.
-
-Normalization moves the virtual wrist to the same starting point and scales the hands to a similar size. This helps the program compare the sign instead of comparing camera position or distance.
-
-We must use the same normalization code for the saved references and every new camera input.
-
-## Step 8: Compare movements with DTW
-
-DTW means Dynamic Time Warping.
-
-Two people can perform the same sign at different speeds. One version may have 40 frames and another may have 60 frames.
-
-DTW lines up the similar parts of both movements. It then returns a distance score. A small score means the movements are similar.
-
-DTW recognition has not been added yet. It is the next coding phase after normalization.
-
-## Step 9: Recognize a new sign
-
-The final recognition flow will be:
-
-1. Record a short sign with the camera or upload a video.
-2. Use OpenCV and MediaPipe to create a new landmark sequence.
-3. Normalize the new sequence.
-4. Use DTW to compare it with every saved reference.
-5. Show the word with the smallest acceptable score.
-6. Show `unknown` when no score is good enough.
 
 ## Current status
 
-- Video collection: complete
-- Landmark extraction: complete
-- NumPy dataset: complete
-- Normalization: next step
-- DTW recognition: after normalization
-- Camera interface: final step
+- Video dataset: complete
+- Landmark extraction script: complete
+- NumPy landmark dataset: complete
+- Normalization script: not built yet; this is the next step
+- DTW recognition script: not built yet
+- Camera recording app: not built yet
+- Audio output: not built yet
