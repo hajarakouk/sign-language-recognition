@@ -58,7 +58,8 @@ def build_dataset(input_root: Path, output_root: Path) -> tuple[int, int]:
     converted = 0
     failed = 0
 
-    model_path = Path(__file__).resolve().with_name("hand_landmarker.task")
+    project_dir = Path(__file__).resolve().parent.parent
+    model_path = project_dir / "hand_landmarker.task"
     if not model_path.exists():
         raise FileNotFoundError(f"Missing MediaPipe model: {model_path}")
     options = mp.tasks.vision.HandLandmarkerOptions(
@@ -101,15 +102,15 @@ def build_dataset(input_root: Path, output_root: Path) -> tuple[int, int]:
 
 
 def parse_args() -> argparse.Namespace:
-    project_dir = Path(__file__).resolve().parent
+    project_dir = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(
         description="Extract ordered MediaPipe hand landmarks from labeled videos."
     )
     parser.add_argument(
         "--input",
         type=Path,
-        default=project_dir,
-        help="Folder containing one subfolder per label (default: project folder)",
+        default=project_dir / "data",
+        help="Folder containing one subfolder per label (default: data/)",
     )
     parser.add_argument(
         "--output",

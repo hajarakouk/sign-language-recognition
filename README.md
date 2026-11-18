@@ -48,20 +48,20 @@ We collected 32 short videos for eight ASL signs:
 - Yes
 - No
 
-Each sign has its own folder, and each folder contains four example videos.
+Each sign has its own folder inside `data/`, and each folder contains four example videos.
 
 ## 5. Extract hand landmarks — complete
 
 The existing script is:
 
 ```text
-build_landmarks.py
+pipeline/build_landmarks.py
 ```
 
 Run it with:
 
 ```bash
-python build_landmarks.py
+python pipeline/build_landmarks.py
 ```
 
 This script:
@@ -73,6 +73,14 @@ This script:
 5. Saves one landmark sequence as a `.npy` file for each video.
 
 The 32 videos were processed successfully. Their NumPy files are stored in the matching folders inside `processed/`.
+
+The main project folders are:
+
+```text
+data/       Original videos, organized by sign
+processed/  NumPy landmark files created from the videos
+pipeline/   Python scripts that process and recognize signs
+```
 
 ## 6. Normalize the landmarks — next step
 
