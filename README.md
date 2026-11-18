@@ -35,9 +35,9 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-## 4. Build the video dataset — complete
+## 4. Build the video dataset — expanded
 
-We collected 32 short videos for eight ASL signs:
+The project contains 64 short videos for the following sixteen ASL signs:
 
 - Hello
 - Morning
@@ -47,8 +47,19 @@ We collected 32 short videos for eight ASL signs:
 - Thank you
 - Yes
 - No
+- Please
+- Sorry
+- Help
+- Stop
+- Eat
+- Drink
+- Water
+- Bathroom
 
 Each sign has its own folder inside `data/`, and each folder contains four example videos.
+
+Their source files, attribution, and the dataset's declared MIT license are
+documented in [`DATA_SOURCES.md`](DATA_SOURCES.md).
 
 ## 5. Extract hand landmarks — complete
 
@@ -72,7 +83,7 @@ This script:
 4. Collects the x, y, and z coordinates of the hand landmarks in the correct order.
 5. Saves one landmark sequence as a `.npy` file for each video.
 
-The 32 videos were processed successfully. Their NumPy files are stored in the matching folders inside `processed/`.
+All 64 videos were processed successfully. Their NumPy files are stored in the matching folders inside `processed/`.
 
 The main project folders are:
 
@@ -153,9 +164,9 @@ Camera recording
 
 ## Current status
 
-- Video dataset: complete
+- Video dataset: 64 clips across 16 classes
 - Landmark extraction script: complete
-- NumPy landmark dataset: complete
+- NumPy landmark dataset: complete for all 16 classes
 - Normalization script: not built yet; this is the next step
 - DTW recognition script: not built yet
 - Camera recording app: not built yet
