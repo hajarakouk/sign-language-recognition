@@ -2,15 +2,13 @@
 
 ## 1. Project goal
 
-The final app will turn a short ASL sign into spoken audio.
+SignAI recognizes one of 16 American Sign Language (ASL) signs from the project’s template library. It displays the result in English, French, or Arabic and can read it aloud with an installed browser voice.
 
 The user will:
 
-1. Open the laptop camera.
-2. Click **Record** and perform one sign.
-3. Click **Stop**.
-4. Wait while the app recognizes the sign as a word.
-5. Hear that word through the laptop speakers.
+1. Activate the camera and click **Enregistrer**, or choose a short video.
+2. Perform one sign, then click **Arrêter et analyser**.
+3. Read the prediction and click **Écouter** to hear it.
 
 The project runs locally on the computer. It does not need a paid API, an LLM, or RAG.
 
@@ -21,7 +19,8 @@ The project uses Python and these libraries:
 - **OpenCV** opens videos, reads their frames, and accesses the camera.
 - **MediaPipe** finds 21 landmark points on each hand in every frame.
 - **NumPy** stores the hand movements in `.npy` files.
-- **pyttsx3** turns the recognized word into speech through the laptop speakers. It works offline and does not need an API key.
+- **FastAPI** exposes the existing ASL pipeline to the React frontend.
+- **Browser speech synthesis** reads the result with an installed local voice.
 
 MediaPipe uses the included `hand_landmarker.task` model locally. It is not a web API.
 
@@ -129,41 +128,40 @@ On a separate 32-clip sample from WLASL, with two clips per sign and visually ap
 
 Frames without any detections are skipped. During alignment, a hand detected in only one frame incurs a penalty, and a hand missing in both frames is ignored. A lower score means a closer match. Prediction returns `unknown` when there is no comparable template or when the closest score exceeds the optional `--max-distance` cutoff. The cutoff has no default and needs calibration with recordings of signs outside the template library.
 
-## 8. Record a sign with the camera — not built yet
+## 8. Run SignAI
 
-We need to write the camera app.
+Start the local API from the project root with the Python environment activated.
 
-The app will:
+```bash
+python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+```
 
-1. Show the laptop camera.
-2. Start recording when the user clicks **Record**.
-3. Stop recording when the user clicks **Stop**.
-4. Use OpenCV and MediaPipe to convert the recording into landmarks.
-5. Normalize those landmarks with the same normalization code used for the dataset.
-6. Send the result to the DTW recognition script.
-7. Display the recognized word.
+In a second terminal, use Node.js 20.19+ or 22.12+ to start the frontend.
 
-## 9. Turn the word into audio — not built yet
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run dev -- --host 127.0.0.1
+```
 
-We need to add a small text-to-speech step with `pyttsx3`.
+Open `http://localhost:5173` or `http://127.0.0.1:5173`. Browser recordings stop after 8 seconds. Uploaded videos must be 12 MB or smaller and contain at most 360 frames. Clips are sent to the configured API for processing and its temporary working copy is removed after each request. A test clip is available at `data/hello/clip_02.mp4`.
 
-The code will:
+The frontend uses `http://localhost:8000` by default. Set `VITE_API_URL` in `frontend/.env.local` to change it, and set `ALLOWED_ORIGINS` on the API if using a different frontend origin. The API exposes `GET /health` and `POST /predict`. Submit the clip in the multipart field `video` with an optional `output_language` of `en`, `fr`, or `ar`. The response includes the template label, localized text, and DTW distance. Restart the API after changing templates on disk.
 
-1. Receive the recognized word from the DTW script.
-2. Send the word to `pyttsx3`.
-3. Speak the word through the laptop speakers.
+`ASL_MAX_DISTANCE` optionally configures the same rejection threshold as the CLI. It is unset by default while cutoff calibration is pending. Clips with no detected hands return `unknown`.
 
-This step is free, works locally, and does not require ElevenLabs or another online provider.
+## 9. Listen to the result
+
+Click **Écouter** after a sign is recognized. The browser uses a local voice for the selected language. If a matching voice is unavailable, the text remains available and the page explains why it could not speak.
 
 ## 10. Full app flow
 
 ```text
-Camera recording
+Camera recording or file upload
     -> MediaPipe landmarks
     -> normalization
     -> DTW comparison
     -> recognized word
-    -> pyttsx3 audio
+    -> localized text and browser speech
 ```
 
 ## Current status
@@ -173,5 +171,5 @@ Camera recording
 - NumPy landmark dataset: complete for all 16 classes
 - Normalization script and dataset: complete
 - DTW recognition and offline evaluation: implemented
-- Camera recording app: not built yet
-- Audio output: not built yet
+- Camera recording and video upload: implemented in the SignAI frontend
+- Audio output: implemented for languages with an installed local browser voice

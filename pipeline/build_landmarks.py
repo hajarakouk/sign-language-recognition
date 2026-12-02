@@ -16,6 +16,7 @@ VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 LANDMARK_SHAPE = (2, 21, 3)  # left/right hand, 21 landmarks, x/y/z
 MAX_TRACK_GAP = 12
 HANDEDNESS_WEIGHT = 0.35
+MODEL_PATH = Path(__file__).resolve().parent.parent / "hand_landmarker.task"
 
 
 class HandTracks:
@@ -48,10 +49,27 @@ class HandTracks:
         return frame
 
 
-def extract_video(video_path: Path, hands: mp.tasks.vision.HandLandmarker) -> np.ndarray:
+def create_hand_landmarker() -> mp.tasks.vision.HandLandmarker:
+    if not MODEL_PATH.is_file():
+        raise FileNotFoundError(f"Missing MediaPipe model: {MODEL_PATH}")
+    options = mp.tasks.vision.HandLandmarkerOptions(
+        base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL_PATH)),
+        running_mode=mp.tasks.vision.RunningMode.VIDEO,
+        num_hands=2,
+        min_hand_detection_confidence=0.35,
+        min_hand_presence_confidence=0.35,
+        min_tracking_confidence=0.45,
+    )
+    return mp.tasks.vision.HandLandmarker.create_from_options(options)
+
+
+def extract_video(
+    video_path: Path, hands: mp.tasks.vision.HandLandmarker, *, max_frames: int | None = None
+) -> np.ndarray:
     """Return an array shaped (frames, 2, 21, 3), preserving frame order."""
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
+        capture.release()
         raise RuntimeError(f"OpenCV could not open {video_path}")
 
     frames: list[np.ndarray] = []
@@ -65,6 +83,8 @@ def extract_video(video_path: Path, hands: mp.tasks.vision.HandLandmarker) -> np
             ok, bgr = capture.read()
             if not ok:
                 break
+            if max_frames is not None and len(frames) >= max_frames:
+                raise ValueError(f"The video has more than {max_frames} frames")
 
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
@@ -98,18 +118,8 @@ def build_dataset(input_root: Path, output_root: Path) -> tuple[int, int]:
     converted = 0
     failed = 0
 
-    project_dir = Path(__file__).resolve().parent.parent
-    model_path = project_dir / "hand_landmarker.task"
-    if not model_path.exists():
-        raise FileNotFoundError(f"Missing MediaPipe model: {model_path}")
-    options = mp.tasks.vision.HandLandmarkerOptions(
-        base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path)),
-        running_mode=mp.tasks.vision.RunningMode.VIDEO,
-        num_hands=2,
-        min_hand_detection_confidence=0.35,
-        min_hand_presence_confidence=0.35,
-        min_tracking_confidence=0.45,
-    )
+    if not MODEL_PATH.is_file():
+        raise FileNotFoundError(f"Missing MediaPipe model: {MODEL_PATH}")
     for label_dir in sorted(path for path in input_root.iterdir() if path.is_dir()):
         if label_dir.resolve() == output_root.resolve():
             continue
@@ -126,7 +136,7 @@ def build_dataset(input_root: Path, output_root: Path) -> tuple[int, int]:
             destination = label_output / f"{video_path.stem}.npy"
             try:
                 # A fresh detector resets video timestamps and tracking for each clip.
-                with mp.tasks.vision.HandLandmarker.create_from_options(options) as hands:
+                with create_hand_landmarker() as hands:
                     sequence = extract_video(video_path, hands)
                 np.save(destination, sequence, allow_pickle=False)
                 detected = int(np.isfinite(sequence).any(axis=(1, 2, 3)).sum())

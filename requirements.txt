@@ -1,4 +1,7 @@
 mediapipe
 numpy
 opencv-python
-pyttsx3
+fastapi
+uvicorn
+python-multipart
+httpx  # API tests
