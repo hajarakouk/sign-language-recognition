@@ -100,6 +100,16 @@ class NormalizeLandmarksTests(unittest.TestCase):
         self.assertEqual(out.shape, (3, 2, 22, 3))
         self.assertTrue(np.isnan(out).all())
 
+    def test_aspect_correction_matches_coordinates_in_equal_units(self) -> None:
+        sequence = np.zeros((2, 2, 21, 3), dtype=np.float32)
+        sequence[:, :, MIDDLE_MCP_INDEX, 1] = 0.5
+        sequence[1, :, :, 1] += 0.25
+        corrected = sequence.copy()
+        corrected[..., 1] *= 0.5
+        np.testing.assert_array_equal(
+            normalize_sequence(sequence, aspect_ratio=0.5), normalize_sequence(corrected)
+        )
+
     def test_zero_scale_uses_epsilon_guard(self) -> None:
         # Degenerate hand where all 21 landmarks sit at the same point.
         seq = np.ones((3, 2, 21, 3), dtype=np.float32) * 0.42
