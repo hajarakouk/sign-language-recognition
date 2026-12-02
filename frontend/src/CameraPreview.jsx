@@ -7,13 +7,14 @@ function stopStream(stream) {
 const recordingTypes = ['video/webm;codecs=vp8', 'video/mp4', 'video/webm']
 const maxRecordingMs = 8000
 
-export default function CameraPreview({ onClip, busy, recording, setRecording }) {
+export default function CameraPreview({ onClip, busy, onCaptureChange }) {
   const video = useRef(null)
   const stream = useRef(null)
   const request = useRef(null)
   const recorder = useRef(null)
   const timer = useRef(null)
   const [state, setState] = useState('idle')
+  const [recording, setRecording] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => () => {
@@ -30,6 +31,7 @@ export default function CameraPreview({ onClip, busy, recording, setRecording })
     clearTimeout(timer.current)
     if (active && active.state !== 'inactive') active.stop()
     setRecording(false)
+    onCaptureChange(false)
     stopStream(stream.current)
     stream.current = null
     if (video.current) video.current.srcObject = null
@@ -37,16 +39,17 @@ export default function CameraPreview({ onClip, busy, recording, setRecording })
   }
 
   async function startCamera() {
-    if (request.current || stream.current) return
+    if (busy || request.current || stream.current) return
     setError('')
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('La caméra nécessite une page HTTPS ou une adresse localhost.')
+      setError('Camera access requires HTTPS or localhost.')
       return
     }
 
     const currentRequest = Symbol()
     request.current = currentRequest
     setState('pending')
+    onCaptureChange(true)
 
     try {
       const camera = await navigator.mediaDevices.getUserMedia({
@@ -63,17 +66,18 @@ export default function CameraPreview({ onClip, busy, recording, setRecording })
         track.addEventListener('ended', () => {
           if (stream.current !== camera) return
           stopCamera()
-          setError('La caméra s’est déconnectée. Rebranche-la puis réessaie.')
+          setError('The camera disconnected. Reconnect it and try again.')
         }, { once: true })
       })
       request.current = null
       setState('active')
+      record()
     } catch (cause) {
       if (request.current !== currentRequest) return
       stopCamera()
       setError(cause.name === 'NotAllowedError'
-        ? 'Autorise la caméra dans le navigateur, puis réessaie.'
-        : 'La caméra est inaccessible. Vérifie qu’elle est branchée et disponible.')
+        ? 'Allow camera access in your browser, then try again.'
+        : 'The camera is unavailable. Check the connection and try again.')
     }
   }
 
@@ -86,7 +90,8 @@ export default function CameraPreview({ onClip, busy, recording, setRecording })
     if (!stream.current || recorder.current || busy) return
     setError('')
     if (!window.MediaRecorder) {
-      setError('L’enregistrement est indisponible dans ce navigateur. Tu peux choisir une vidéo.')
+      setError('This browser cannot record video. You can upload a clip below.')
+      onCaptureChange(false)
       return
     }
     try {
@@ -101,6 +106,7 @@ export default function CameraPreview({ onClip, busy, recording, setRecording })
         recorder.current = null
         clearTimeout(timer.current)
         setRecording(false)
+        onCaptureChange(false)
         const type = active.mimeType || chunks[0]?.type || 'video/webm'
         const extension = type.startsWith('video/mp4') ? 'mp4' : 'webm'
         onClip(new File(chunks, `camera.${extension}`, { type }))
@@ -110,41 +116,51 @@ export default function CameraPreview({ onClip, busy, recording, setRecording })
         recorder.current = null
         clearTimeout(timer.current)
         setRecording(false)
-        setError('L’enregistrement a échoué. Réessaie ou choisis une vidéo.')
+        onCaptureChange(false)
+        setError('Recording failed. Try again or upload a video below.')
       }
       active.start()
       recorder.current = active
       setRecording(true)
+      onCaptureChange(true)
       timer.current = setTimeout(stopRecording, maxRecordingMs)
     } catch {
-      setError('Impossible d’enregistrer la caméra. Tu peux choisir une vidéo.')
+      onCaptureChange(false)
+      setError('Could not start recording. You can upload a video below.')
     }
   }
 
+  const cameraStatus = recording ? 'Recording' : state === 'active' ? 'Camera on'
+    : state === 'pending' ? 'Waiting for camera permission' : 'Camera off'
+
   return (
-    <section className="camera" aria-labelledby="camera-title">
-      <div>
-        <h2 id="camera-title">Aperçu caméra</h2>
-        <p>Enregistre un seul signe, pendant 8 secondes maximum. Seul le clip est envoyé à l’API.</p>
+    <section className="camera panel" aria-labelledby="camera-title">
+      <header className="panel-heading">
+        <h2 id="camera-title">Camera</h2>
+        <span className="status" data-state={recording ? 'recording' : state} role="status">{cameraStatus}</span>
+      </header>
+      <div className="camera-frame">
+        <video ref={video} autoPlay muted playsInline hidden={state !== 'active'} aria-label="Live camera preview" />
+        {state !== 'active' && <div className="camera-placeholder">
+          <span className="frame-guide" aria-hidden="true" />
+          <strong>{state === 'pending' ? 'Allow camera access' : 'Your camera preview'}</strong>
+          <span>Keep your face and both hands in frame.</span>
+        </div>}
+      </div>
+      <footer className="camera-footer">
         <div className="camera-actions">
-          <button className={state === 'idle' ? 'primary' : 'secondary'} type="button"
-            onClick={state === 'idle' ? startCamera : stopCamera}>
-            {state === 'active' ? 'Arrêter la caméra' : state === 'pending' ? 'Annuler' : 'Activer la caméra'}
-          </button>
           {state === 'active' && <button className="primary" type="button" disabled={busy}
             onClick={recording ? stopRecording : record}>
-            {recording ? 'Arrêter et analyser' : 'Enregistrer'}
+            {recording ? 'Stop and analyze' : 'Record sign'}
           </button>}
+          <button className={state === 'idle' ? 'primary' : 'secondary'} type="button" disabled={busy && state === 'idle'}
+            onClick={state === 'idle' ? startCamera : stopCamera}>
+            {state === 'active' ? 'Turn off camera' : state === 'pending' ? 'Cancel' : 'Turn on camera and record'}
+          </button>
         </div>
-        <p role="status">
-          {recording ? 'Enregistrement en cours…' : state === 'active' ? 'Caméra active.' : state === 'pending' ? 'En attente de l’autorisation du navigateur.' : ''}
-        </p>
+        <span className="camera-limit">Up to 8 seconds</span>
         {error && <p className="error" role="alert">{error}</p>}
-      </div>
-      <div className="camera-frame">
-        <video ref={video} autoPlay muted playsInline hidden={state !== 'active'} aria-label="Aperçu vidéo de la caméra" />
-        {state !== 'active' && <span>Caméra désactivée</span>}
-      </div>
+      </footer>
     </section>
   )
 }

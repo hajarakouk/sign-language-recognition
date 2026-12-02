@@ -2,13 +2,13 @@
 
 ## 1. Project goal
 
-SignAI recognizes one of 16 American Sign Language (ASL) signs from the project’s template library. It displays the result in English, French, or Arabic and can read it aloud with an installed browser voice.
+SignAI recognizes one of 16 American Sign Language (ASL) signs from the project’s template library. The browser displays the result in English and can play a bundled recording of the word.
 
 The user will:
 
-1. Activate the camera and click **Enregistrer**, or choose a short video.
-2. Perform one sign, then click **Arrêter et analyser**.
-3. Read the prediction and click **Écouter** to hear it.
+1. Click **Turn on camera and record**, or click **Browse files** to choose a short video.
+2. If recording, perform one sign, then click **Stop and analyze** or wait for the eight-second limit.
+3. Read the prediction and use **Play audio** under the result to hear it.
 
 The project runs locally on the computer. It does not need a paid API, an LLM, or RAG.
 
@@ -20,7 +20,7 @@ The project uses Python and these libraries:
 - **MediaPipe** finds 21 landmark points on each hand in every frame.
 - **NumPy** stores the hand movements in `.npy` files.
 - **FastAPI** exposes the existing ASL pipeline to the React frontend.
-- **Browser speech synthesis** reads the result with an installed local voice.
+- **Bundled audio clips** let the browser play each recognized sign offline.
 
 MediaPipe uses the included `hand_landmarker.task` model locally. It is not a web API.
 
@@ -151,7 +151,7 @@ The frontend uses `http://localhost:8000` by default. Set `VITE_API_URL` in `fro
 
 ## 9. Listen to the result
 
-Click **Écouter** after a sign is recognized. The browser uses a local voice for the selected language. If a matching voice is unavailable, the text remains available and the page explains why it could not speak.
+Use the audio control below the result to play, pause, or resume a recognized sign. Audio by [ElevenLabs](https://elevenlabs.io/), generated with its Text to Speech API for this non-commercial project. The MP3s are bundled in `frontend/src/audio/` and play offline. To add a spoken label, save its English clip as `<label>.mp3` in that folder and rebuild the frontend.
 
 ## 10. Full app flow
 
@@ -161,7 +161,7 @@ Camera recording or file upload
     -> normalization
     -> DTW comparison
     -> recognized word
-    -> localized text and browser speech
+    -> English text and audio playback
 ```
 
 ## Current status
@@ -172,4 +172,4 @@ Camera recording or file upload
 - Normalization script and dataset: complete
 - DTW recognition and offline evaluation: implemented
 - Camera recording and video upload: implemented in the SignAI frontend
-- Audio output: implemented for languages with an installed local browser voice
+- Audio output: bundled for all 16 English sign labels

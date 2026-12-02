@@ -1,6 +1,6 @@
 # ASL Project — Progress and Next Steps
 
-**Current state.** The local SignAI app can record or upload one ASL sign, compare it with templates for 16 signs, and show the result in English, French, or Arabic. It can read the result aloud when the browser has a matching local voice. A real upload and a simulated webcam recording were verified. The rejection cutoff and physical-device checks are still pending.
+**Current state.** The local SignAI app can record or upload one ASL sign, compare it with templates for 16 signs, and show the result in English. It can play a bundled audio clip for each recognized sign. A real upload and a simulated webcam recording were verified. The rejection cutoff and physical-device checks are still pending.
 
 ## Recognition commits
 
@@ -9,7 +9,7 @@
 
 ## SignAI integration
 
-The SignAI integration adapts the React camera UI and FastAPI structure from the supplied `signai` folder. The API uses this project’s MediaPipe model, normalization functions, and ASL templates. `api/translation.py` maps the predicted label to the selected language. The browser handles speech playback.
+The SignAI integration adapts the React camera UI and FastAPI structure from the supplied `signai` folder. The API uses this project’s MediaPipe model, normalization functions, and ASL templates. `api/translation.py` maps the predicted label to the output text. The browser handles speech playback.
 
 ```text
 Build templates
@@ -24,7 +24,7 @@ Recognize a clip
 
 ## What’s left
 
-1. [ ] Test camera recording, upload, and speech on a physical device. Check permission denial and unavailable voices.
+1. [ ] Test camera recording, upload, and audio on a physical device. Check camera permission denial.
 2. [ ] Review the `stop` and `yes` overlays. Collect more examples of those signs from different signers.
 3. [ ] Collect other signs, ordinary gestures, and empty frames for `unknown` testing.
 4. [ ] Split recordings into templates, validation, and final test sets. Keep signers separate across splits where possible.

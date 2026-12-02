@@ -7,8 +7,10 @@ SignAI recognizes one of the 16 ASL signs in the project’s template library. U
 | File | Responsibility |
 | --- | --- |
 | `frontend/index.html` | HTML entry point and React mount element. |
-| `frontend/src/main.jsx` | App UI, API health check, video upload, result language, prediction display, and local browser speech. Sends both uploaded and recorded clips to `/predict`. |
+| `frontend/src/main.jsx` | App UI, API health check, video upload, and English prediction display. Sends both uploaded and recorded clips to `/predict`. |
 | `frontend/src/CameraPreview.jsx` | Camera permission, preview, recording controls, time limit, and stream cleanup. Passes the finished video file to `main.jsx`. |
+| `frontend/src/ResultAudio.jsx` | Playback of bundled ElevenLabs MP3s and the play/pause control below the result. |
+| `frontend/src/audio/` | English audio clips named after the ASL template labels. |
 | `frontend/src/styles.css` | Layout, mobile styling, camera preview, and focus states. |
 | `frontend/package.json`, `frontend/package-lock.json` | Frontend commands, dependencies, and locked versions. |
 
