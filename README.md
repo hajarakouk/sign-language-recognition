@@ -93,37 +93,30 @@ processed/  NumPy landmark files created from the videos
 pipeline/   Python scripts that process and recognize signs
 ```
 
-## 6. Normalize the landmarks — next step
+## 6. Normalize the landmarks — complete
 
-We need to write a normalization script.
+Run the normalization script from the project root.
 
-The same sign can appear in different places or sizes. A hand near the camera looks larger than a hand far from the camera. This should not change the recognized word.
+```bash
+python pipeline/normalize_landmarks.py
+```
 
-The script will:
+The script reads `.npy` files from `processed/` and mirrors the folder structure in `normalized/`. Each output has shape `(frames, 2, 22, 3)` with left and right hand slots. The first 21 points describe hand shape relative to each wrist and are scaled by that hand's median palm length. The last point records wrist position using a shared origin and scale for the clip. This preserves wrist movement and lets the recognizer recover the offset between the hands by subtracting their wrist positions. Missing hand slots contain `NaN`.
 
-1. Load every saved `.npy` landmark sequence.
-2. Move the landmarks so the wrist becomes the common starting point.
-3. Scale the hand to a similar size.
-4. Save the normalized sequences.
-5. Apply exactly the same calculation to every new camera recording.
+## 7. Recognize a word with DTW
 
-This makes the program compare the hand shape and movement instead of its screen position or camera distance.
+**Dynamic Time Warping (DTW)** aligns clips recorded at different speeds. The recognizer compares wrist-centered hand shape and wrist motion and picks the sign of the closest template.
 
-## 7. Recognize a word with DTW — not built yet
+```bash
+python -m pipeline.recognize_dtw predict normalized/hello/clip_01.npy
+python -m pipeline.recognize_dtw evaluate
+```
 
-We need to write a recognition script that uses **Dynamic Time Warping (DTW)**.
+Prediction excludes the input clip itself if it is in the template library. Evaluation holds out each clip in turn and reports overall accuracy, per-sign accuracy, and the most frequent confusions. Use `--dataset PATH` before the subcommand to select another template directory.
 
-Two people can perform the same sign at different speeds, so their videos may contain different numbers of frames. DTW lines up the similar parts of both movements before comparing them.
+The baseline correctly recognized 22 of the 64 held-out clips (34.4%). The most frequent confusion was `hello` predicted as `no` in three clips.
 
-The script will:
-
-1. Receive the normalized landmarks from a new recording.
-2. Compare them with every normalized example in the dataset.
-3. Calculate a DTW distance score for every comparison.
-4. Select the word with the lowest acceptable score.
-5. Return `unknown` if every score is too high.
-
-A lower DTW score means the two movements are more similar.
+Frames without any detections are skipped. During alignment, a hand detected in only one frame incurs a penalty, and a hand missing in both frames is ignored. A lower score means a closer match. Prediction returns `unknown` when there is no comparable template or when the closest score exceeds the optional `--max-distance` cutoff. The cutoff has no default and needs calibration with recordings of signs outside the template library.
 
 ## 8. Record a sign with the camera — not built yet
 
@@ -167,7 +160,7 @@ Camera recording
 - Video dataset: 64 clips across 16 classes
 - Landmark extraction script: complete
 - NumPy landmark dataset: complete for all 16 classes
-- Normalization script: not built yet; this is the next step
-- DTW recognition script: not built yet
+- Normalization script and dataset: complete
+- DTW recognition and offline evaluation: implemented
 - Camera recording app: not built yet
 - Audio output: not built yet

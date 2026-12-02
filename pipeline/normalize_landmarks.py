@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -12,25 +13,32 @@ import numpy as np
 LANDMARK_FRAME_SHAPE = (2, 21, 3)  # (left/right hand, 21 landmarks, x/y/z)
 WRIST_INDEX = 0
 MIDDLE_MCP_INDEX = 9
+WRIST_POSITION_INDEX = LANDMARK_FRAME_SHAPE[1]
 DEFAULT_EPS = 1e-6
+
+
+def validate_epsilon(eps: float) -> float:
+    with np.errstate(over="ignore", under="ignore"):
+        floor = np.float32(eps)
+    if not np.isfinite(floor) or floor <= 0:
+        raise ValueError(f"eps must be finite and positive in float32, got {eps}")
+    return float(floor)
 
 
 def normalize_sequence(
     sequence: np.ndarray, eps: float = DEFAULT_EPS
 ) -> np.ndarray:
-    """Normalize a (T, 2, 21, 3) landmark sequence in-value without mutating input.
+    """Convert (T, 2, 21, 3) landmarks to (T, 2, 22, 3) float32 features.
 
-    Each detected hand slot (0 = left, 1 = right) is normalized independently:
-      1. Wrist-centered translation per frame: subtract landmark 0 (wrist).
-      2. Scale normalization per hand across the sequence: divide by the median
-         Euclidean distance from landmark 0 (wrist) to landmark 9 (middle MCP)
-         computed over all valid (finite) frames of that hand.
+    Features 0 through 20 store the wrist-centered shape, scaled by that hand's
+    median palm length. Feature 21 stores the wrist's displacement from the
+    mean of the wrists detected in the first valid frame, scaled by the median
+    palm length across both hands. The shared origin and scale preserve motion
+    across frames and the relative position of the two hands.
 
-    Undetected hand slots (containing NaN/non-finite values) remain NaN so
-    missing hands are never confused with a hand collapsed at the origin.
+    A hand slot with any non-finite landmark is represented entirely by NaNs.
     """
-    if eps <= 0:
-        raise ValueError(f"eps must be positive, got {eps}")
+    eps = validate_epsilon(eps)
 
     arr = np.asarray(sequence)
     if arr.ndim != 4 or arr.shape[1:] != LANDMARK_FRAME_SHAPE:
@@ -40,32 +48,30 @@ def normalize_sequence(
     if arr.shape[0] == 0:
         raise ValueError("Cannot normalize an empty sequence with 0 frames.")
 
-    normalized = np.array(arr, dtype=np.float32, copy=True)
+    landmarks = np.asarray(arr, dtype=np.float64)
+    valid = np.isfinite(landmarks).all(axis=(2, 3))
+    normalized = np.full(
+        (arr.shape[0], 2, WRIST_POSITION_INDEX + 1, 3), np.nan, dtype=np.float32
+    )
+    if not valid.any():
+        return normalized
+
+    frame_indices, hand_indices = np.nonzero(valid)
+    detected = landmarks[valid]
+    wrists = detected[:, WRIST_INDEX]
+    centered = detected - wrists[:, None, :]
+    palm_lengths = np.linalg.norm(centered[:, MIDDLE_MCP_INDEX], axis=-1)
+    origin = wrists[frame_indices == frame_indices[0]].mean(axis=0)
+    shared_scale = max(float(np.median(palm_lengths)), eps)
+    normalized[valid, WRIST_POSITION_INDEX] = (wrists - origin) / shared_scale
 
     for hand_idx in range(LANDMARK_FRAME_SHAPE[0]):
-        hand_seq = normalized[:, hand_idx]  # shape: (T, 21, 3)
-        valid_mask = np.isfinite(hand_seq).all(axis=(1, 2))
-
-        # Keep any frame with missing/non-finite landmarks for this hand as NaN.
-        if not valid_mask.all():
-            hand_seq[~valid_mask] = np.nan
-
-        if not valid_mask.any():
-            continue
-
-        valid_frames = hand_seq[valid_mask]  # shape: (N_valid, 21, 3)
-
-        # 1. Wrist-centered translation: normalized_point = point - wrist.
-        wrist = valid_frames[:, WRIST_INDEX : WRIST_INDEX + 1, :]
-        centered = valid_frames - wrist
-
-        # 2. Scale normalization using the median palm length (wrist -> MCP 9).
-        palm_vectors = centered[:, MIDDLE_MCP_INDEX, :]
-        palm_lengths = np.linalg.norm(palm_vectors, axis=-1)
-        median_scale = float(np.median(palm_lengths))
-        safe_scale = np.float32(max(median_scale, eps))
-
-        hand_seq[valid_mask] = centered / safe_scale
+        detected_hand = hand_indices == hand_idx
+        if detected_hand.any():
+            hand_scale = max(float(np.median(palm_lengths[detected_hand])), eps)
+            normalized[valid[:, hand_idx], hand_idx, :WRIST_POSITION_INDEX] = (
+                centered[detected_hand] / hand_scale
+            )
 
     return normalized
 
@@ -92,10 +98,16 @@ def normalize_dataset(
     input_root: Path, output_root: Path, eps: float = DEFAULT_EPS
 ) -> tuple[int, int]:
     """Normalize all .npy sequences in input_root and mirror structure in output_root."""
+    eps = validate_epsilon(eps)
     if not input_root.exists():
         raise FileNotFoundError(f"Input directory does not exist: {input_root}")
-    if input_root.resolve() == output_root.resolve():
-        raise ValueError("Input and output directories must be different.")
+    resolved_input = input_root.resolve()
+    resolved_output = output_root.resolve()
+    if (
+        resolved_output.is_relative_to(resolved_input)
+        or resolved_input.is_relative_to(resolved_output)
+    ):
+        raise ValueError("Input and output directories must not overlap.")
 
     output_root.mkdir(parents=True, exist_ok=True)
     npy_files = sorted(path for path in input_root.rglob("*.npy") if path.is_file())
@@ -152,9 +164,11 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    succeeded, failed = normalize_dataset(
-        args.input.resolve(), args.output.resolve(), eps=args.eps
-    )
+    try:
+        succeeded, failed = normalize_dataset(args.input, args.output, eps=args.eps)
+    except (OSError, ValueError) as error:
+        print(f"Normalization failed: {error}", file=sys.stderr)
+        return 1
     print(f"Finished: {succeeded} normalized, {failed} failed")
     return 1 if failed else 0
 

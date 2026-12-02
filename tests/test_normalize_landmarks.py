@@ -16,6 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from pipeline.normalize_landmarks import (  # noqa: E402
     MIDDLE_MCP_INDEX,
     WRIST_INDEX,
+    WRIST_POSITION_INDEX,
     normalize_dataset,
     normalize_file,
     normalize_sequence,
@@ -46,11 +47,8 @@ class NormalizeLandmarksTests(unittest.TestCase):
         original_copy = seq.copy()
         out = normalize_sequence(seq)
 
-        # Input is not mutated and output keeps shape/dtype.
-        np.testing.assert_array_equal(
-            np.isnan(seq), np.isnan(original_copy)
-        )
-        self.assertEqual(out.shape, seq.shape)
+        np.testing.assert_array_equal(seq, original_copy)
+        self.assertEqual(out.shape, (4, 2, 22, 3))
         self.assertEqual(out.dtype, np.float32)
 
         # Undetected slots remain NaN.
@@ -73,12 +71,41 @@ class NormalizeLandmarksTests(unittest.TestCase):
         right_mcp9_norm = float(np.linalg.norm(out[2, 1, MIDDLE_MCP_INDEX]))
         self.assertAlmostEqual(right_mcp9_norm, 1.0, places=5)
 
+    def test_wrist_features_preserve_motion_and_interhand_offsets(self) -> None:
+        still = np.zeros((3, 2, 21, 3), dtype=np.float32)
+        still[0] = np.nan  # The first frame has no reference wrist.
+        still[1:, 1, :, 0] = 0.75
+        still[1:, 0, MIDDLE_MCP_INDEX, 1] = 0.25
+        still[1:, 1, MIDDLE_MCP_INDEX, 1] = 0.5
+        moving = still.copy()
+        moving[2, 0, :, 0] += 0.375
+        moving[2, 1, :, 0] -= 0.375
+
+        out = normalize_sequence(moving)
+        still_out = normalize_sequence(still)
+        np.testing.assert_array_equal(
+            out[:, :, :WRIST_POSITION_INDEX], still_out[:, :, :WRIST_POSITION_INDEX]
+        )
+        self.assertTrue(np.isnan(out[0]).all())
+        wrist_x = out[1:, :, WRIST_POSITION_INDEX, 0]
+        np.testing.assert_allclose(wrist_x, [[-1, 1], [0, 0]])
+        np.testing.assert_allclose(
+            still_out[1:, :, WRIST_POSITION_INDEX, 0],
+            [[-1, 1], [-1, 1]],
+        )
+        np.testing.assert_allclose(normalize_sequence(moving * 2 + 1), out)
+
+    def test_all_missing_hands_remain_nan(self) -> None:
+        out = normalize_sequence(np.full((3, 2, 21, 3), np.nan))
+        self.assertEqual(out.shape, (3, 2, 22, 3))
+        self.assertTrue(np.isnan(out).all())
+
     def test_zero_scale_uses_epsilon_guard(self) -> None:
         # Degenerate hand where all 21 landmarks sit at the same point.
         seq = np.ones((3, 2, 21, 3), dtype=np.float32) * 0.42
         out = normalize_sequence(seq, eps=1e-6)
 
-        self.assertEqual(out.shape, (3, 2, 21, 3))
+        self.assertEqual(out.shape, (3, 2, 22, 3))
         self.assertTrue(np.isfinite(out).all())
         np.testing.assert_allclose(out, 0.0, atol=1e-6)
 
@@ -102,8 +129,11 @@ class NormalizeLandmarksTests(unittest.TestCase):
             normalize_sequence(np.zeros((5, 21, 3), dtype=np.float32))
         with self.assertRaises(ValueError):
             normalize_sequence(np.zeros((5, 2, 20, 3), dtype=np.float32))
-        with self.assertRaises(ValueError):
-            normalize_sequence(np.zeros((5, 2, 21, 3), dtype=np.float32), eps=0.0)
+        sequence = np.zeros((5, 2, 21, 3), dtype=np.float32)
+        for eps in (0.0, -1.0, float("nan"), float("inf"), 1e-50, 1e40):
+            with self.subTest(eps=eps):
+                with self.assertRaisesRegex(ValueError, "finite and positive"):
+                    normalize_sequence(sequence, eps=eps)
 
     def test_real_processed_clips_normalization_invariants(self) -> None:
         sample_paths = [
@@ -118,7 +148,7 @@ class NormalizeLandmarksTests(unittest.TestCase):
             raw = np.load(path, allow_pickle=False)
             norm = normalize_sequence(raw)
 
-            self.assertEqual(norm.shape, raw.shape)
+            self.assertEqual(norm.shape, (raw.shape[0], 2, 22, 3))
             self.assertEqual(norm.dtype, np.float32)
 
             for hand_idx in range(2):
@@ -157,13 +187,22 @@ class NormalizeLandmarksTests(unittest.TestCase):
                 normalize_file(sample, sample)
             with self.assertRaises(ValueError):
                 normalize_dataset(in_dir, in_dir)
+            nested_output = in_dir / "nested"
+            with self.assertRaisesRegex(ValueError, "must not overlap"):
+                normalize_dataset(in_dir, nested_output)
+            self.assertFalse(nested_output.exists())
+            with self.assertRaisesRegex(ValueError, "must not overlap"):
+                normalize_dataset(in_dir, tmp_path)
+            with self.assertRaisesRegex(ValueError, "finite and positive"):
+                normalize_dataset(in_dir, out_dir, eps=float("inf"))
+            self.assertFalse(out_dir.exists())
 
             ok, fail = normalize_dataset(in_dir, out_dir)
             self.assertEqual((ok, fail), (1, 0))
             out_file = out_dir / "hello" / "clip_01.npy"
             self.assertTrue(out_file.exists())
             loaded = np.load(out_file, allow_pickle=False)
-            self.assertEqual(loaded.shape, (3, 2, 21, 3))
+            self.assertEqual(loaded.shape, (3, 2, 22, 3))
 
 
 if __name__ == "__main__":
